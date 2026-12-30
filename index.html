@@ -1,0 +1,202 @@
+<!DOCTYPE html>
+<html lang="es"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex">
+<title>Fichaje Farmacia</title>
+<style>
+  :root { color-scheme: light; }
+  * { box-sizing: border-box; }
+  html { background: #fff; }
+  body { margin: 0 auto; max-width: 440px; min-height: 100vh; padding: 28px 22px; display: flex; flex-direction: column; font: 18px/1.45 system-ui, -apple-system, Roboto, Arial, sans-serif; color: #14233f; }
+  section { display: none; flex: 1; flex-direction: column; }
+  section.ver { display: flex; }
+  h1 { font-size: 32px; line-height: 1.15; margin: 0 0 8px; outline: none; }
+  p { margin: 0 0 12px; }
+  .suave { color: #51607a; }
+  .aviso { background: #fff3d1; color: #574000; border-radius: 12px; padding: 12px 14px; }
+  .reloj { font-size: 60px; font-weight: 700; line-height: 1; margin: 30px 0 8px; font-variant-numeric: tabular-nums; }
+  .abajo { margin-top: auto; padding-top: 24px; }
+  button { width: 100%; min-height: 56px; border: 0; border-radius: 16px; font: inherit; font-weight: 700; cursor: pointer; }
+  button:focus-visible, select:focus-visible, input:focus-visible { outline: 4px solid #f2b400; outline-offset: 2px; }
+  .grande { min-height: 150px; font-size: 32px; color: #fff; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 8px; }
+  .Entrada { background: #1c7a3d; } .Salida { background: #1d4fa3; }
+  .normal { background: #14233f; color: #fff; font-size: 20px; }
+  .claro { background: #fff; color: #14233f; border: 2px solid #a9b4c6; margin-top: 14px; }
+  svg { width: 44px; height: 44px; fill: none; stroke: currentColor; stroke-width: 2.4; stroke-linecap: round; stroke-linejoin: round; }
+  label { display: block; font-weight: 700; margin: 18px 0 6px; }
+  select, input { width: 100%; min-height: 58px; font: inherit; font-size: 21px; padding: 10px 14px; color: inherit; background: #fff; border: 2px solid #a9b4c6; border-radius: 12px; }
+  #pin { letter-spacing: 8px; }
+  .centro { align-items: center; justify-content: center; text-align: center; }
+  .circulo { width: 132px; height: 132px; border-radius: 50%; display: grid; place-items: center; color: #fff; margin-bottom: 22px; }
+  .circulo svg { width: 76px; height: 76px; }
+  .bien { background: #1c7a3d; } .mal { background: #b3261e; }
+  .hora { font-size: 60px; font-weight: 700; line-height: 1.1; }
+  .espera { width: 56px; height: 56px; border: 6px solid #d5dce8; border-top-color: #14233f; border-radius: 50%; animation: g 1s linear infinite; margin-bottom: 20px; }
+  @keyframes g { to { transform: rotate(360deg); } }
+  @media (prefers-reduced-motion: reduce) { .espera { animation-duration: 4s; } }
+</style></head>
+<body>
+  <section id="esperando" class="centro ver" role="status">
+    <div class="espera"></div><p id="esperaTexto">Un momento…</p>
+  </section>
+
+  <section id="registro">
+    <h1 tabindex="-1">Registrá tu celular</h1>
+    <p class="suave">Es una sola vez. Antes, pedile a Cecilia que te habilite.</p>
+    <label for="nombre">Tu nombre</label>
+    <select id="nombre"></select>
+    <label for="pin">Tu PIN</label>
+    <input id="pin" type="password" inputmode="numeric" maxlength="6" autocomplete="off">
+    <div class="abajo"><button class="normal" onclick="registrar()">Registrar este celular</button></div>
+  </section>
+
+  <section id="inicio">
+    <h1 tabindex="-1" id="hola"></h1>
+    <p class="suave" id="ultima"></p>
+    <p class="aviso" id="falta">Te faltó marcar una salida. Avisale a Cecilia.</p>
+    <div class="reloj" id="reloj"></div>
+    <p class="suave" id="fecha"></p>
+    <div class="abajo">
+      <button id="principal" class="grande"></button>
+      <button id="otro" class="claro"></button>
+    </div>
+  </section>
+
+  <section id="confirmar">
+    <h1 tabindex="-1" id="duda"></h1>
+    <p id="dudaTexto"></p>
+    <div class="abajo">
+      <button id="dudaNo" class="grande"></button>
+      <button id="dudaSi" class="claro"></button>
+    </div>
+  </section>
+
+  <section id="resultado" class="centro">
+    <div id="circulo" class="circulo"></div>
+    <h1 tabindex="-1" id="titulo"></h1>
+    <div id="hora" class="hora"></div>
+    <p id="detalle"></p>
+    <button id="seguir" class="normal"></button>
+  </section>
+<script>
+  // Dirección de la aplicación web de la planilla (Apps Script).
+  var URL_PLANILLA = 'https://script.google.com/macros/s/AKfycbwKp_6E4SmHXJyjmacM7fLfIN6SlkV5F8r0RmgRLH2tHjq3unqkFA7QjDCYydVCmDKWXQ/exec';
+
+  function api(datos) {
+    if (URL_PLANILLA.indexOf('https://') !== 0) return Promise.resolve({ ok: false, mensaje: 'Falta pegar la URL de la planilla en la página.' });
+    datos.llave = llaveCelular(); datos.equipo = equipoCelular();
+    // text/plain a propósito: Apps Script no acepta el pedido previo que hace el navegador con JSON.
+    return fetch(URL_PLANILLA, { method: 'POST', headers: { 'Content-Type': 'text/plain;charset=utf-8' }, body: JSON.stringify(datos) })
+      .then(function (r) { return r.json(); })
+      .catch(function () { return { ok: false, mensaje: 'No hay conexión. Revisá internet y probá de nuevo. Si la marca ya se había guardado, no se duplica.' }; });
+  }
+  function conUbicacion(seguir) {
+    function sin() { seguir({ lat: null, lng: null, precision: null }); }
+    if (!navigator.geolocation) return sin();
+    navigator.geolocation.getCurrentPosition(
+      function (p) { seguir({ lat: p.coords.latitude, lng: p.coords.longitude, precision: p.coords.accuracy }); },
+      sin, { enableHighAccuracy: true, timeout: 20000, maximumAge: 30000 });
+  }
+  function llaveCelular() {
+    try {
+      var k = localStorage.getItem('fichaje_llave');
+      if (!/^[0-9a-f]{32}$/.test(k || '')) {
+        var b = new Uint8Array(16); crypto.getRandomValues(b);
+        k = Array.prototype.map.call(b, function (x) { return ('0' + x.toString(16)).slice(-2); }).join('');
+        localStorage.setItem('fichaje_llave', k);
+        if (localStorage.getItem('fichaje_llave') !== k) return '';
+      }
+      return k;
+    } catch (e) { return ''; }
+  }
+  function equipoCelular() {
+    var u = navigator.userAgent;
+    return /iPhone|iPad|iPod/.test(u) ? 'iPhone' : /Android/.test(u) ? 'Android' : 'otro';
+  }
+
+  var ICONO = { Entrada: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M14 4h5v16h-5M4 12h11M11 8l4 4-4 4"/></svg>', Salida: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M10 4H5v16h5M9 12h11M16 8l4 4-4 4"/></svg>',
+    bien: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg>',
+    mal: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v9M12 18.5v.1"/></svg>' };
+  var ocupado = false, ultimoUso = Date.now();
+  function el(id) { return document.getElementById(id); }
+  function ver(id) {
+    ['esperando', 'registro', 'inicio', 'confirmar', 'resultado'].forEach(function (s) { el(s).classList.toggle('ver', s === id); });
+    ocupado = id === 'esperando'; ultimoUso = Date.now(); window.scrollTo(0, 0);
+    var h = el(id).querySelector('h1'); if (h) h.focus();
+  }
+  function esperar(texto) { el('esperaTexto').textContent = texto; ver('esperando'); }
+  function lindo(n) { return n.toLowerCase().replace(/(^|\s)\S/g, function (c) { return c.toUpperCase(); }); }
+  function botonGrande(b, mov) { b.className = 'grande ' + mov; b.innerHTML = ICONO[mov] + '<span>Marcar ' + mov.toUpperCase() + '</span>'; }
+  function tic() {
+    var d = new Date();
+    el('reloj').textContent = ('0' + d.getHours()).slice(-2) + ':' + ('0' + d.getMinutes()).slice(-2);
+    var f = d.toLocaleDateString('es-AR', { weekday: 'long', day: 'numeric', month: 'long' });
+    el('fecha').textContent = f.charAt(0).toUpperCase() + f.slice(1);
+  }
+  tic(); setInterval(tic, 1000);
+
+  function resultado(bien, titulo, hora, detalle, boton, accion) {
+    el('circulo').className = 'circulo ' + (bien ? 'bien' : 'mal'); el('circulo').innerHTML = ICONO[bien ? 'bien' : 'mal'];
+    el('titulo').textContent = titulo; el('hora').textContent = hora; el('detalle').textContent = detalle;
+    el('seguir').style.display = boton ? '' : 'none'; el('seguir').textContent = boton; el('seguir').onclick = accion;
+    ver('resultado');
+  }
+  function iniciar() {
+    esperar('Un momento…');
+    api({ accion: 'estado' }).then(function (r) {
+      if (!r.ok) return resultado(false, 'No se pudo abrir', '', r.mensaje, 'Probar de nuevo', iniciar);
+      if (r.registrado) return mostrarInicio(r);
+      var s = el('nombre'); s.innerHTML = '';
+      [''].concat(r.empleados).forEach(function (n) {
+        var o = document.createElement('option'); o.value = n; o.textContent = n ? lindo(n) : 'Tocá para elegir'; s.appendChild(o);
+      });
+      el('pin').value = ''; ver('registro');
+    });
+  }
+  function mostrarInicio(r) {
+    var toca = r.toca, otro = toca === 'Entrada' ? 'Salida' : 'Entrada';
+    el('hola').textContent = 'Hola, ' + lindo(r.nombre);
+    el('ultima').textContent = r.ultima ? 'Tu última marca: ' + r.ultima : 'Todavía no tenés marcas.';
+    el('falta').style.display = r.faltaSalida ? '' : 'none';
+    botonGrande(el('principal'), toca); el('principal').onclick = function () { marcar(toca); };
+    el('otro').textContent = 'Necesito marcar ' + otro.toLowerCase();
+    el('otro').onclick = function () {
+      el('duda').textContent = '¿Seguro que querés marcar ' + otro.toUpperCase() + '?';
+      el('dudaTexto').textContent = (r.ultima ? 'Tu última marca fue ' + r.ultima + '. ' : '') + 'Ahora te toca marcar ' + toca.toLowerCase() + '.';
+      botonGrande(el('dudaNo'), toca); el('dudaNo').onclick = function () { marcar(toca); };
+      el('dudaSi').textContent = 'Sí, marcar ' + otro.toLowerCase(); el('dudaSi').onclick = function () { marcar(otro); };
+      ver('confirmar');
+    };
+    ver('inicio');
+  }
+  function registrar() {
+    var nombre = el('nombre').value, pin = el('pin').value;
+    if (!nombre) return el('nombre').focus();
+    if (!pin) return el('pin').focus();
+    esperar('Registrando tu celular…');
+    conUbicacion(function (u) {
+      u.accion = 'registrar'; u.nombre = nombre; u.pin = pin;
+      api(u).then(function (r) {
+        el('pin').value = '';
+        if (r.ok) resultado(true, '¡Listo! Este celular es tuyo', '', 'Ahora marcá tu entrada o tu salida.', 'Continuar', iniciar);
+        else resultado(false, 'No se registró', '', r.mensaje, 'Volver', function () { ver('registro'); });
+      });
+    });
+  }
+  function marcar(mov) {
+    esperar('Guardando tu ' + mov.toLowerCase() + '…');
+    conUbicacion(function (u) {
+      u.accion = 'marcar'; u.movimiento = mov;
+      api(u).then(function (r) {
+        if (r.ok) resultado(true, r.repetida ? 'Tu ' + mov.toLowerCase() + ' ya estaba guardada' : mov + ' guardada', r.hora, mov === 'Entrada' ? 'Ya podés cerrar esta pantalla. Cuando te vayas, escaneá el QR otra vez para marcar la salida.' : 'Ya podés cerrar esta pantalla. ¡Hasta la próxima!', '', null);
+        else resultado(false, 'No se guardó tu ' + mov.toLowerCase(), '', r.mensaje, 'Probar de nuevo', iniciar);
+      });
+    });
+  }
+  // Si la pantalla quedó abierta de antes, se actualiza sola al volver.
+  function volver() { if (document.visibilityState === 'visible' && !ocupado && Date.now() - ultimoUso > 60000) iniciar(); }
+  document.addEventListener('visibilitychange', volver); window.addEventListener('pageshow', volver);
+  if (navigator.storage && navigator.storage.persist) navigator.storage.persist().catch(function () {});
+  iniciar();
+</script>
+</body></html>
